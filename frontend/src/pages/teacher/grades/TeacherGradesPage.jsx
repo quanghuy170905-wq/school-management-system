@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../../app/AuthContext';
-import { useGradebookActions } from './grades/useGradebookActions';
-import { useGradebookData } from './grades/useGradebookData';
+import { useAuth } from '../../../app/AuthContext';
+import { useGradebookActions } from './useGradebookActions';
+import { useGradebookData } from './useGradebookData';
 import TeacherGradesView from './TeacherGradesView';
 
 export default function TeacherGradesPage() {

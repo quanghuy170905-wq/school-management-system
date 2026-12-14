@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getClassStudents, getTeacherClasses } from '../../../services/classroomService';
 import { getClassGrades } from '../../../services/gradeService';
 import { groupAssignmentsByClass } from '../../../utils/assignmentUtils';
-import { normalizePositiveIntegerId } from '../../../utils/gradeUtils';
+import { getValidId } from '../../../utils/id';
 import {
     buildInitialGrid,
     extractAvailableYears,
@@ -42,8 +42,8 @@ export function useGradebookData({
         [rawAssignments]
     );
 
-    const urlClassId = normalizePositiveIntegerId(searchParams.get('classId'));
-    const contextClassId = normalizePositiveIntegerId(outletContext.selectedClassId);
+    const urlClassId = getValidId(searchParams.get('classId'));
+    const contextClassId = getValidId(outletContext.selectedClassId);
     const activeClassId =
         (teachingClasses.some((c) => c.classId === urlClassId) && urlClassId) ||
         (teachingClasses.some((c) => c.classId === contextClassId) && contextClassId) ||
@@ -56,8 +56,8 @@ export function useGradebookData({
     );
 
     const availableSubjects = activeClass?.subjects || [];
-    const urlSubjectId = normalizePositiveIntegerId(searchParams.get('subjectId'));
-    const contextSubjectId = normalizePositiveIntegerId(outletContext.selectedSubjectId);
+    const urlSubjectId = getValidId(searchParams.get('subjectId'));
+    const contextSubjectId = getValidId(outletContext.selectedSubjectId);
     const activeSubjectId =
         (availableSubjects.some((s) => s.subjectId === urlSubjectId) && urlSubjectId) ||
         (availableSubjects.some((s) => s.subjectId === contextSubjectId) && contextSubjectId) ||
@@ -99,8 +99,8 @@ export function useGradebookData({
     useEffect(() => {
         if (!activeClassId || !activeSubjectId) return;
 
-        const currentUrlClass = normalizePositiveIntegerId(searchParams.get('classId'));
-        const currentUrlSubject = normalizePositiveIntegerId(searchParams.get('subjectId'));
+        const currentUrlClass = getValidId(searchParams.get('classId'));
+        const currentUrlSubject = getValidId(searchParams.get('subjectId'));
 
         if (currentUrlClass !== activeClassId || currentUrlSubject !== activeSubjectId) {
             const nextParams = new URLSearchParams(searchParams);

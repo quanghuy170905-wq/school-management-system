@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
-import { useAuth } from '../../app/AuthContext';
-import { listAuditLogs } from '../../services/auditService';
+import { useAuth } from '../../../app/AuthContext';
+import {
+  ForbiddenScreen,
+  LoadingStateScreen,
+  NetworkErrorScreen,
+  StatusStateCard,
+} from '../../../components/status';
+import { handleLayoutFetchError } from '../../../layouts/layoutErrorHandler';
+import { listAuditLogs } from '../../../services/auditService';
 import AdminAuditLogsView from './AuditLogsView';
 
 /**
@@ -44,9 +51,9 @@ const INITIAL_FILTERS = {
 };
 
 /**
- * Container điều phối state, bộ lọc và gọi API cho màn hình `A-07 · Nhật ký kiểm toán`.
+ * Container điều phối state, bộ lọc, xử lý trạng thái và gọi API cho màn hình `A-07 · Nhật ký kiểm toán`.
  *
- * @returns {import('react').JSX.Element} Giao diện thuần `AdminAuditLogsView`.
+ * @returns {import('react').JSX.Element} Màn hình trạng thái hoặc giao diện thuần `AdminAuditLogsView`.
  */
 export default function AdminAuditLogsPage() {
   const navigate = useNavigate();
@@ -63,20 +70,26 @@ export default function AdminAuditLogsPage() {
 
   /** @type {[AuditLogItem[], import('react').Dispatch<import('react').SetStateAction<AuditLogItem[]>>]} */
   const [items, setItems] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  /** @type {[{ kind: 'forbidden' | 'network' } | null, import('react').Dispatch<import('react').SetStateAction<{ kind: 'forbidden' | 'network' } | null>>]} */
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [isRefetching, setIsRefetching] = useState(false);
   const [pageError, setPageError] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
 
   /** @type {[AuditLogItem | null, import('react').Dispatch<import('react').SetStateAction<AuditLogItem | null>>]} */
   const [selectedLog, setSelectedLog] = useState(null);
 
+  const hasLoadedOnceRef = useRef(false);
+
   useEffect(() => {
     const controller = new AbortController();
 
     async function fetchAuditLogs() {
-      setIsLoading(true);
       setPageError(null);
+      if (!hasLoadedOnceRef.current) {
+        setIsInitialLoading(true);
+      } else {
+        setIsRefetching(true);
+      }
 
       try {
         const data = await listAuditLogs(appliedFilters, {
@@ -93,35 +106,17 @@ export default function AdminAuditLogsPage() {
             ? data
             : [];
         setItems(rawItems);
+        hasLoadedOnceRef.current = true;
       } catch (err) {
-        if (controller.signal.aborted || err?.name === 'AbortError') {
-          return;
-        }
-
-        const code = err?.code;
-        const status = err?.status;
-
-        if (code === 'UNAUTHENTICATED' || status === 401) {
-          clearSession();
-          return;
-        }
-
-        if (code === 'FORBIDDEN' || status === 403) {
-          setPageError({ kind: 'forbidden' });
-          return;
-        }
-
-        if (code === 'VALIDATION_ERROR' || status === 400) {
-          setFilterValidationError(
-            err?.message || 'Tham số lọc chưa hợp lệ. Vui lòng kiểm tra lại khoảng ngày hoặc bộ lọc.'
-          );
-          return;
-        }
-
-        setPageError({ kind: 'network' });
+        handleLayoutFetchError(err, {
+          signal: controller.signal,
+          clearSession,
+          setError: setPageError,
+        });
       } finally {
         if (!controller.signal.aborted) {
-          setIsLoading(false);
+          setIsInitialLoading(false);
+          setIsRefetching(false);
         }
       }
     }
@@ -203,6 +198,44 @@ export default function AdminAuditLogsPage() {
     navigate('/admin/users', { replace: true });
   }, [navigate]);
 
+  const errKind = pageError?.kind || pageError?.type;
+  if (errKind === 'forbidden') {
+    return (
+      <ForbiddenScreen
+        userRole="Quản trị viên"
+        userName={user?.fullName || 'Quản trị viên'}
+        targetArea="Nhật ký kiểm toán"
+        onGoHome={handleGoHome}
+        onSwitchAccount={onSwitchAccount}
+      />
+    );
+  }
+
+  if (errKind === 'not_found') {
+    return (
+      <StatusStateCard
+        variant="warning"
+        title={pageError.message || 'Không tìm thấy dữ liệu.'}
+      />
+    );
+  }
+
+  if (errKind === 'network' || errKind === 'server') {
+    return <NetworkErrorScreen onRetry={handleReload} onGoHome={handleGoHome} />;
+  }
+
+  if (isInitialLoading) {
+    return (
+      <LoadingStateScreen
+        title="Nhật ký kiểm toán"
+        description="Đang tải dữ liệu nhật ký hệ thống..."
+        columns={['Người thực hiện', 'Hành động', 'Đối tượng', 'ID đối tượng', 'Thời điểm', 'Thao tác']}
+        rowsCount={5}
+        showKpis={false}
+      />
+    );
+  }
+
   const hasActiveFilters = Boolean(
     appliedFilters.action ||
     appliedFilters.entityType ||
@@ -217,15 +250,12 @@ export default function AdminAuditLogsPage() {
       hasActiveFilters={hasActiveFilters}
       filterValidationError={filterValidationError}
       items={items}
-      isLoading={isLoading}
-      pageError={pageError}
+      isRefetching={isRefetching}
       selectedLog={selectedLog}
       onChangeDraftFilter={handleChangeDraftFilter}
       onApplyFilters={handleApplyFilters}
       onResetFilters={handleResetFilters}
       onReload={handleReload}
-      onGoHome={handleGoHome}
-      onSwitchAccount={onSwitchAccount}
       onOpenDetail={setSelectedLog}
       onCloseDetail={() => setSelectedLog(null)}
     />

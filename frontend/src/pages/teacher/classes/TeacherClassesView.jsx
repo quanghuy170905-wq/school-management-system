@@ -3,7 +3,7 @@ import {
     ForbiddenScreen,
     LoadingStateScreen,
     NetworkErrorScreen,
-} from '../../components/status';
+} from '../../../components/status';
 
 export default function TeacherClassesView({
     userName = 'Giáo viên',
@@ -90,7 +90,7 @@ export default function TeacherClassesView({
                                         </h2>
 
                                         {cls.classCode && (
-                                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-info-soft text-on-info-soft border border-info/30 font-body text-body-md">
+                                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-info-soft text-on-info-soft border border-info/30 font-mono text-mono-sm">
                                                 {cls.classCode}
                                             </span>
                                         )}

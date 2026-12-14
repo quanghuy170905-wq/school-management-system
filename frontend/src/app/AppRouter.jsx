@@ -1,18 +1,25 @@
-import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ROLES, getHomePathByRole } from '../constants/roles';
 import { AuthProvider, useAuth } from './AuthContext';
 import { GuestOnly, RequireAuth } from './RouteGuards';
 import { LoginPage } from '../pages/LoginPage';
 import { NotFoundPage } from '../pages/StatusPages';
-import ParentAnnouncementsPage from '../pages/parent/ParentAnnouncementsPage';
+import ParentAnnouncementsPage from '../pages/parent/announcements/ParentAnnouncementsPage';
 
+import TeacherClassesPage from '../pages/teacher/classes/TeacherClassesPage';
+import TeacherStudentsPage from '../pages/teacher/students/TeacherStudentsPage';
+import TeacherGradesPage from '../pages/teacher/grades/TeacherGradesPage';
+import TeacherAnnouncementsPage from '../pages/teacher/announcements/TeacherAnnouncementsPage';
 import TeacherAttendancePage from '../pages/teacher/TeacherAttendancePage';
-import TeacherClassesPage from '../pages/teacher/TeacherClassesPage';
-import TeacherStudentsPage from '../pages/teacher/TeacherStudentsPage';
-import TeacherGradesPage from '../pages/teacher/TeacherGradesPage';
-import TeacherAnnouncementsPage from '../pages/teacher/TeacherAnnouncementsPage';
 
-import AdminAuditLogsPage from '../pages/admin/AuditLogsPage';
+import AdminUsersPage from '../pages/admin/users/AdminUsersPage';
+import AdminClassesPage from '../pages/admin/classroom/AdminClassesPage';
+import AdminStudentsPage from '../pages/admin/students/AdminStudentsPage';
+import AdminParentLinksPage from '../pages/admin/parentStudents/AdminParentLinksPage';
+import AdminAssignmentsPage from '../pages/admin/assignments/AdminAssignmentsPage';
+import AdminAuditLogsPage from '../pages/admin/auditLogs/AuditLogsPage';
+
+
 import ParentLayout from '../layouts/ParentLayout';
 import TeacherLayout from '../layouts/TeacherLayout';
 import AdminLayout from '../layouts/AdminLayout';
@@ -43,7 +50,11 @@ function RootRedirect() {
 /**
  * Bộ định tuyến trung tâm của ứng dụng, áp dụng Route Guard theo vai trò từ server.
  */
-const router = createBrowserRouter(createRoutesFromElements(<>
+export function AppRouter() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
           <Route path="/" element={<RootRedirect />} />
 
           {/* Chỉ người chưa đăng nhập */}
@@ -72,7 +83,7 @@ const router = createBrowserRouter(createRoutesFromElements(<>
               <Route path="students" element={<TeacherStudentsPage />} />
               <Route path="grades" element={<TeacherGradesPage />} />
               <Route path="attendance" element={<TeacherAttendancePage />} />
-              {/*
+              {/* <Route path="attendance" element={<TeacherAttendancePage />} />
               <Route path="leave-requests" element={<TeacherLeaveRequestsPage />} /> */}
               <Route path="announcements" element={<TeacherAnnouncementsPage />} />
             </Route>
@@ -81,17 +92,20 @@ const router = createBrowserRouter(createRoutesFromElements(<>
           {/* Nhánh Quản trị viên */}
           <Route element={<RequireAuth allowedRoles={[ROLES.ADMIN]} />}>
             <Route path="/admin" element={<AdminLayout />}>
-              {/* <Route index element={<Navigate to="users" replace />} />
+              <Route index element={<Navigate to="users" replace />} />
               <Route path="users" element={<AdminUsersPage />} />
               <Route path="classes" element={<AdminClassesPage />} />
               <Route path="students" element={<AdminStudentsPage />} />
-              <Route path="parent-students" element={<AdminParentStudentsPage />} />
-              <Route path="teaching-assignments" element={<AdminTeachingAssignmentsPage />} /> */}
+              <Route path="parent-students" element={<AdminParentLinksPage />} />
+              <Route path="teaching-assignments" element={<AdminAssignmentsPage />} />
               <Route path="audit-logs" element={<AdminAuditLogsPage />} />
             </Route>
           </Route>
 
           {/* Mọi đường dẫn không khớp */}
           <Route path="*" element={<NotFoundPage />} />
-</>));
-export function AppRouter() { return <AuthProvider><RouterProvider router={router} /></AuthProvider>; }
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}

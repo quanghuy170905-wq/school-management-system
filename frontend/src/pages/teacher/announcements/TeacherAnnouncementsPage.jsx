@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
-import { useAuth } from '../../app/AuthContext';
-import { createClassAnnouncement, listClassAnnouncements } from '../../services/announcementService';
+import { useAuth } from '../../../app/AuthContext';
+import { createClassAnnouncement, listClassAnnouncements } from '../../../services/announcementService';
 import TeacherAnnouncementsView from './TeacherAnnouncementsView';
 
 /**

@@ -1,16 +1,5 @@
 import { SCORE_CONSTRAINTS, SCORE_TYPES, TERMS } from '../constants/academicConstants';
 
-export function normalizePositiveIntegerId(value) {
-    if (value == null) {
-        return '';
-    }
-    const str = String(value).trim();
-    if (!/^[1-9]\d*$/.test(str)) {
-        return '';
-    }
-    return str;
-}
-
 export function isValidSchoolYear(value) {
     if (typeof value !== 'string') {
         return false;

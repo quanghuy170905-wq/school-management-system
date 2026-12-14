@@ -54,3 +54,8 @@ export function normalizePositiveIntegerId(rawValue) {
 
   return { value: canonical, isEmpty: false, isValid: true };
 }
+
+export function getValidId(raw) {
+  const res = normalizePositiveIntegerId(raw); // đổi tên theo tên hàm gốc trong ids.js của bạn
+  return res.isValid && !res.isEmpty ? res.value : '';
+}

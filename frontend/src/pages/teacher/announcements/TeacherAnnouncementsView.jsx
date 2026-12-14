@@ -5,7 +5,7 @@ import {
     LoadingStateScreen,
     NetworkErrorScreen,
     StatusStateCard,
-} from '../../components/status';
+} from '../../../components/status';
 
 /**
  * Định dạng mốc thời gian ISO 8601 UTC sang giờ Việt Nam (`DD/MM/YYYY · HH:mm`).

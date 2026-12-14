@@ -64,11 +64,11 @@ export function LoginPage() {
   const [alert, setAlert] = useState(() =>
     isSessionExpired
       ? {
-          variant: 'warning',
-          title: 'Phiên đăng nhập đã hết hạn (401)',
-          message:
-            'Vì lý do bảo mật, phiên làm việc trước đó đã kết thúc. Vui lòng đăng nhập lại để tiếp tục.',
-        }
+        variant: 'warning',
+        title: 'Phiên đăng nhập đã hết hạn (401)',
+        message:
+          'Vì lý do bảo mật, phiên làm việc trước đó đã kết thúc. Vui lòng đăng nhập lại để tiếp tục.',
+      }
       : null
   );
 

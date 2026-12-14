@@ -1,7 +1,7 @@
-# Frontend giáo viên T-01–T-04 — bản cập nhật 13/12/2026
+# Frontend giáo viên T-01–T-04 — bản xử lý conflict 14/12/2026
 
-Nhánh local: codex/frontend-teacher; đã đồng bộ upstream/main ff87649.
-Không push GitHub, không tạo PR theo yêu cầu của bạn.
+Nhánh local: codex/frontend-teacher; đã merge upstream/main 178f515.
+Bản sửa conflict chỉ lưu local, chưa push lên PR theo yêu cầu.
 
 ## Chạy
 
@@ -20,14 +20,14 @@ session cookie được gửi bằng credentials include. Source không có mock
 - Dùng layout/header/sidebar/footer và components/status sẵn có; không sửa cấu trúc component chung.
 - Chữ trong bảng dùng text-body-strong và text-body-md; không dùng text-mono-* ở các bảng được triển khai/cập nhật.
 - Input/select/button 44px; card 12px; bảng cuộn ngang, cột học sinh ghim trái.
-- Desktop sidebar228px, topbar mobile/tablet64px sticky, drawer Esc.
+- Dùng nguyên layout từ main; không thay đổi kích thước hoặc hành vi khung dùng chung.
 - Tái sử dụng constants/academicConstants.js và utils/assignmentUtils.js khi phù hợp.
 
 ## Chức năng
 
 - Giữ T-01–T-03 hiện có của upstream: TeacherClassesPage/View, TeacherStudentsPage/View,
   TeacherGradesPage/View cùng grades/*, classroomService/gradeService/subjectService,
-  academicConstants/assignmentUtils/gradeUtils. Đã đổi typography bảng theo yêu cầu.
+  academicConstants/assignmentUtils/gradeUtils. Giữ nguyên cả typography và chức năng từ main.
 - Thêm /teacher/attendance?classId=1&date=2026-12-11 (T-04) qua TeacherAttendancePage/View.
 - T-04 nhập groupAssignmentsByClass từ utils/assignmentUtils.js để chỉ chọn lớp GVCN;
   dùng components/UnsavedChangesModal.jsx cho rời trang/đổi lớp/ngày/đăng xuất còn nháp.
@@ -48,19 +48,20 @@ LƯU Ý BACKEND T-04: upstream hiện chưa có controller API điểm danh. Fro
 đúng contract GET/PUT nhưng cần backend triển khai các endpoint này mới dùng dữ liệu thật.
 Kiểm thử trình duyệt của T-04 hiện dùng API fixtures, không phải end-to-end backend thật.
 
-## Kiểm tra
+## Phạm vi bản sửa conflict
 
-- npm run build đạt; npm test: 4 test attendance contract/ngày/trạng thái/assignment grouping đạt.
-- ESLint các file tính năng mới đạt; không tuyên bố lint toàn repo đạt vì còn file upstream ngoài phạm vi.
-- Chrome headless API fixtures ở 1440/820/390px; preview kèm gói là dữ liệu kiểm thử.
-- Kiểm tra ngày sai không mất nháp; modal tiếp tục/bỏ nháp; hủy đăng xuất; khóa lúc ghi; lưu/400; mạng lỗi sau commit và đối chiếu;403;đổi tài khoản sau403 vẫn có modal;chặn lớp ngoài GVCN;sticky và trạng thái đọc trọn trên mobile.
-
-## Tích hợp hai bản
-
-Đây là hai frontend source đầy đủ trên hai nhánh local độc lập, không phải hai bản
-để chép đè lần lượt. Khi ghép vào cùng repo, giữ router của bản giáo viên (có T-04),
-thêm import StudentsPage và ba route con students/grades/timetable trong ParentLayout
-từ bản phụ huynh; chép StudentsPage/View và studentService từ bản phụ huynh.
-Giữ một bản src/features/academic; academic.js chỉ được dùng bởi bản phụ huynh.
-Giữ ParentLayout đã cập nhật của phụ huynh, TeacherLayout của giáo viên.
-Không thay đổi hoặc ghi đè backend khi tích hợp các file frontend.
+- Giữ nguyên nội dung tất cả file đã có trên main. AppRouter.jsx chỉ thêm import/route cho tính năng mới.
+- Không đổi BrowserRouter, tên import AdminAuditLogsPage, route Admin, layout, component chung hoặc T-01–T-03.
+- Dịch vụ phụ huynh dùng parentAcademicService.js, không ghi đè studentService.js của Admin.
+- T-04 bảo vệ bản nháp bên trong module điểm danh, không yêu cầu đổi router/layout dùng chung.
+- Chạy test bằng node --test tests/*.test.js; giữ nguyên package.json từ main.
+- Build toàn ứng dụng hiện bị chặn bởi ba service Admin trên main import ./apiClient chưa tồn tại.
+- Kiểm tra trình duyệt dùng alias chỉ trong fixture cho apiClient bị thiếu; không thêm alias vào source.
+- Modal T-04 đã kiểm tra đổi lớp/ngày, link sidebar, đăng xuất và Back/Forward khi còn nháp.
+- Hai nhánh vẫn riêng biệt. Khi ghép cả hai, giữ cả import/route được thêm trong AppRouter.jsx.
+- Rà yêu cầu: T-04 dùng getValidId từ utils/id.js hiện có, validate ngày khi blur, truncate dropdown,
+  và loại các dòng đã khớp baseline khi điền ô trống có mặt. 4 unit test và browser fixture T-04 đạt.
+- T-01–T-03 chỉ kiểm tra, giữ nguyên source: phát hiện T-03 mất giá trị nháp khi PUT trả 400,
+  cùng lỗi mạng lúc tải lần đầu trong fixture (Thử lại tải được). Chưa sửa các file main này.
+- Layout main hiện sidebar 256px, header 80px không sticky, drawer không đóng bằng Esc;
+  các điểm này chưa đạt quy chuẩn responsive, được giữ nguyên theo yêu cầu không sửa code cũ.

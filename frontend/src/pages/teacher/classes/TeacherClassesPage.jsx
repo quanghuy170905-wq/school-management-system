@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
-import { useAuth } from '../../app/AuthContext';
-import { getTeacherClasses } from '../../services/classroomService';
-import { groupAssignmentsByClass } from '../../utils/assignmentUtils';
+import { useAuth } from '../../../app/AuthContext';
+import { getTeacherClasses } from '../../../services/classroomService';
+import { groupAssignmentsByClass } from '../../../utils/assignmentUtils';
 import TeacherClassesView from './TeacherClassesView';
 
 export default function TeacherClassesPage() {

@@ -1,7 +1,8 @@
-import { groupAssignmentsByClass } from '../utils/assignmentUtils';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../app/AuthContext';
+import { useLayoutLogout } from './useLayoutLogout';
+import { handleLayoutFetchError } from './layoutErrorHandler';
 import AppFooter from '../components/AppFooter';
 import AppHeader from '../components/AppHeader';
 import SidebarMenu from '../components/SidebarMenu';
@@ -61,21 +62,38 @@ function normalizeTeacherAssignment(raw) {
 
 /**
  * Gộp danh sách phân công theo từng lớp học để dùng cho dropdown chọn lớp.
- *
- * @param {Array<{
- *   classId: string,
- *   className: string,
- *   subjectId: string | null,
- *   subjectName: string | null,
- *   isHomeroom: boolean,
- * }>} assignments Danh sách phân công đã chuẩn hóa.
- * @returns {Array<{
- *   classId: string,
- *   className: string,
- *   isHomeroom: boolean,
- *   subjects: Array<{ subjectId: string, subjectName: string }>,
- * }>} Danh sách lớp duy nhất kèm các môn được phân công tại lớp đó.
  */
+function groupAssignmentsByClass(assignments) {
+    const classMap = new Map();
+
+    for (const item of assignments) {
+        if (!item.classId) {
+            continue;
+        }
+
+        if (!classMap.has(item.classId)) {
+            classMap.set(item.classId, {
+                classId: item.classId,
+                className: item.className,
+                isHomeroom: item.isHomeroom,
+                subjects: [],
+            });
+        }
+
+        const entry = classMap.get(item.classId);
+        if (item.isHomeroom) {
+            entry.isHomeroom = true;
+        }
+        if (item.subjectId && !entry.subjects.some((s) => s.subjectId === item.subjectId)) {
+            entry.subjects.push({
+                subjectId: item.subjectId,
+                subjectName: item.subjectName || item.subjectId,
+            });
+        }
+    }
+
+    return Array.from(classMap.values());
+}
 
 /**
  * Layout cố định cho toàn bộ màn hình phân hệ Giáo viên (`/teacher/*`).
@@ -90,16 +108,10 @@ export default function TeacherLayout() {
     const location = useLocation();
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
-    const { user, logout, clearSession } = useAuth();
+    const { user, clearSession } = useAuth();
 
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-    useEffect(() => {
-        if (!isMobileMenuOpen) return;
-        const close = event => { if (event.key === 'Escape') setIsMobileMenuOpen(false); };
-        window.addEventListener('keydown', close);
-        return () => window.removeEventListener('keydown', close);
-    }, [isMobileMenuOpen]);
-    const [isLoggingOut, setIsLoggingOut] = useState(false);
+    const { isLoggingOut, handleLogout, handleSwitchAccount } = useLayoutLogout();
 
     const [assignments, setAssignments] = useState([]);
     const [isLoadingClasses, setIsLoadingClasses] = useState(true);
@@ -130,25 +142,12 @@ export default function TeacherLayout() {
                     rawList.map(normalizeTeacherAssignment).filter((item) => item.classId !== '')
                 );
             } catch (err) {
-                if (controller.signal.aborted || err?.name === 'AbortError') {
-                    return;
-                }
-                if (err?.code === 'UNAUTHENTICATED' || err?.status === 401) {
-                    clearSession();
-                    return;
-                }
-                if (err?.code === 'FORBIDDEN' || err?.status === 403) {
-                    setClassesError({ kind: 'forbidden' });
-                    return;
-                }
-                if (err?.code === 'NOT_FOUND' || err?.status === 404) {
-                    setClassesError({
-                        kind: 'not_found',
-                        message: err?.message || 'Không tìm thấy danh sách lớp được phân công.',
-                    });
-                    return;
-                }
-                setClassesError({ kind: 'network' });
+                handleLayoutFetchError(err, {
+                    signal: controller.signal,
+                    clearSession,
+                    setError: setClassesError,
+                    notFoundMessage: 'Không tìm thấy danh sách lớp được phân công.',
+                });
             } finally {
                 if (!controller.signal.aborted) {
                     setIsLoadingClasses(false);
@@ -205,24 +204,6 @@ export default function TeacherLayout() {
     const handleReload = useCallback(() => {
         setReloadTick((prev) => prev + 1);
     }, []);
-
-    const handleLogout = useCallback(async () => {
-        if (!window.dispatchEvent(new Event('academic:before-logout', { cancelable: true }))) return;
-        if (isLoggingOut) {
-            return;
-        }
-        setIsLoggingOut(true);
-        try {
-            await logout();
-        } finally {
-            setIsLoggingOut(false);
-        }
-    }, [isLoggingOut, logout]);
-
-    const handleSwitchAccount = useCallback(async () => {
-        await handleLogout();
-        navigate('/login', { replace: true });
-    }, [handleLogout, navigate]);
 
     const navItems = useMemo(() => {
         if (homeroomClasses.length > 0) {
@@ -338,7 +319,7 @@ export default function TeacherLayout() {
     }
 
     return (
-        <div className="min-h-screen flex bg-background text-text-primary font-body antialiased lg:[&>aside]:w-[228px] [&>div>header]:sticky [&>div>header]:top-0 [&>div>header]:z-20 [&>div>header]:h-16 lg:[&>div>header]:h-20">
+        <div className="min-h-screen flex bg-background text-text-primary font-body antialiased">
             <SidebarMenu
                 roleLabel="Giáo viên"
                 items={navItems}

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../app/AuthContext';
+import { useLayoutLogout } from './useLayoutLogout';
+import { handleLayoutFetchError } from './layoutErrorHandler';
 import AppFooter from '../components/AppFooter';
 import AppHeader from '../components/AppHeader';
 import SidebarMenu from '../components/SidebarMenu';
@@ -101,7 +103,7 @@ export default function ParentLayout() {
     const { user, logout, clearSession } = useAuth();
 
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-    const [isLoggingOut, setIsLoggingOut] = useState(false);
+    const { isLoggingOut, handleLogout, handleSwitchAccount } = useLayoutLogout();
 
     const [students, setStudents] = useState([]);
     const [isLoadingStudents, setIsLoadingStudents] = useState(true);
@@ -137,25 +139,12 @@ export default function ParentLayout() {
                         : [];
                 setStudents(rawList.map(normalizeLinkedStudent).filter((s) => s.id !== ''));
             } catch (err) {
-                if (controller.signal.aborted || err?.name === 'AbortError') {
-                    return;
-                }
-                if (err?.code === 'UNAUTHENTICATED' || err?.status === 401) {
-                    clearSession();
-                    return;
-                }
-                if (err?.code === 'FORBIDDEN' || err?.status === 403) {
-                    setStudentsError({ kind: 'forbidden' });
-                    return;
-                }
-                if (err?.code === 'NOT_FOUND' || err?.status === 404) {
-                    setStudentsError({
-                        kind: 'not_found',
-                        message: err?.message || 'Không tìm thấy hồ sơ học sinh liên kết.',
-                    });
-                    return;
-                }
-                setStudentsError({ kind: 'network' });
+                handleLayoutFetchError(err, {
+                    signal: controller.signal,
+                    clearSession,
+                    setError: setClassesError,
+                    notFoundMessage: 'Không tìm thấy danh sách lớp được phân công.',
+                });
             } finally {
                 if (!controller.signal.aborted) {
                     setIsLoadingStudents(false);
@@ -224,25 +213,12 @@ export default function ParentLayout() {
                         : [];
                 setAnnouncements(sortAnnouncementsNewestFirst(rawItems));
             } catch (err) {
-                if (controller.signal.aborted || err?.name === 'AbortError') {
-                    return;
-                }
-                if (err?.code === 'UNAUTHENTICATED' || err?.status === 401) {
-                    clearSession();
-                    return;
-                }
-                if (err?.code === 'FORBIDDEN' || err?.status === 403) {
-                    setAnnouncementsError({ kind: 'forbidden' });
-                    return;
-                }
-                if (err?.code === 'NOT_FOUND' || err?.status === 404) {
-                    setAnnouncementsError({
-                        kind: 'not_found',
-                        message: err?.message || 'Không tìm thấy danh sách thông báo của lớp.',
-                    });
-                    return;
-                }
-                setAnnouncementsError({ kind: 'network' });
+                handleLayoutFetchError(err, {
+                    signal: controller.signal,
+                    clearSession,
+                    setError: setClassesError,
+                    notFoundMessage: 'Không tìm thấy danh sách lớp được phân công.',
+                });
             } finally {
                 if (!controller.signal.aborted) {
                     setIsLoadingAnnouncements(false);
@@ -295,23 +271,6 @@ export default function ParentLayout() {
         },
         [user?.id, activeClassId]
     );
-
-    const handleLogout = useCallback(async () => {
-        if (isLoggingOut) {
-            return;
-        }
-        setIsLoggingOut(true);
-        try {
-            await logout();
-        } finally {
-            setIsLoggingOut(false);
-        }
-    }, [isLoggingOut, logout]);
-
-    const handleSwitchAccount = useCallback(async () => {
-        await handleLogout();
-        navigate('/login', { replace: true });
-    }, [handleLogout, navigate]);
 
     const unseenCount = useMemo(() => {
         if (!activeClassId || announcements.length === 0) {

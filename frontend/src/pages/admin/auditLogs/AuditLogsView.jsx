@@ -1,10 +1,8 @@
 import { useEffect } from 'react';
-import {
-  EmptyStateScreen,
-  ForbiddenScreen,
-  LoadingStateScreen,
-  NetworkErrorScreen,
-} from '../../components/status';
+import { History, X } from 'lucide-react';
+import { EmptyStateScreen } from '../../../components/status';
+import { formatUtcToVietnamDateTime } from '../../../utils/dateTime';
+import { extractAuditDiff, getAuditActorDisplay } from '../../../utils/auditLogHelpers';
 
 /**
  * Danh sách các cột chuẩn của bảng Nhật ký kiểm toán (đồng bộ với `LoadingStateScreen`).
@@ -72,131 +70,22 @@ const ENTITY_TYPE_FILTER_OPTIONS = [
 ];
 
 /**
- * Định dạng thời điểm ghi nhận log sang giờ Việt Nam (`DD/MM/YYYY HH:mm`).
- *
- * @param {string | undefined} isoString Chuỗi thời gian ISO 8601.
- * @returns {string} Chuỗi ngày giờ đã định dạng.
- */
-function formatAuditTimestamp(isoString) {
-  if (!isoString) {
-    return '—';
-  }
-
-  const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) {
-    return String(isoString);
-  }
-
-  const parts = new Intl.DateTimeFormat('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(parsed);
-
-  const map = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${map.day}/${map.month}/${map.year} ${map.hour}:${map.minute}`;
-}
-
-/**
- * Phân tích an toàn chuỗi JSON sang đối tượng nếu đầu vào là chuỗi.
- *
- * @param {unknown} raw Dữ liệu thô từ API.
- * @returns {unknown} Đối tượng đã parse hoặc giá trị gốc.
- */
-function parseJsonIfString(raw) {
-  if (typeof raw !== 'string') {
-    return raw;
-  }
-
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return null;
-  }
-
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    return trimmed;
-  }
-}
-
-/**
- * Chuyển đổi một đối tượng giá trị thành danh sách dòng `key: value` để hiển thị diff.
- *
- * @param {unknown} value Dữ liệu cũ hoặc mới.
- * @returns {string[]} Mảng các dòng hiển thị.
- */
-function toDiffLines(value) {
-  const parsed = parseJsonIfString(value);
-  if (parsed == null || parsed === '') {
-    return [];
-  }
-
-  if (typeof parsed === 'object' && !Array.isArray(parsed)) {
-    return Object.entries(parsed).map(([key, val]) => `${key}: ${JSON.stringify(val)}`);
-  }
-
-  return [typeof parsed === 'string' ? parsed : JSON.stringify(parsed, null, 2)];
-}
-
-/**
- * Tách dữ liệu `oldValue` và `newValue` từ bản ghi nhật ký kiểm toán.
- *
- * @param {Record<string, any>} log Bản ghi nhật ký đang xem chi tiết.
- * @returns {{ oldLines: string[], newLines: string[] }} Các dòng giá trị trước và sau thay đổi.
- */
-function extractAuditDiff(log) {
-  const detailsObj = parseJsonIfString(log?.details ?? log?.metadata);
-  const hasNestedDiff =
-    detailsObj &&
-    typeof detailsObj === 'object' &&
-    !Array.isArray(detailsObj) &&
-    ('oldValue' in detailsObj ||
-      'newValue' in detailsObj ||
-      'before' in detailsObj ||
-      'after' in detailsObj);
-
-  const rawOld =
-    log?.oldValue ??
-    log?.before ??
-    (hasNestedDiff ? detailsObj.oldValue ?? detailsObj.before : null);
-
-  const rawNew =
-    log?.newValue ??
-    log?.after ??
-    (hasNestedDiff ? detailsObj.newValue ?? detailsObj.after : detailsObj);
-
-  return {
-    oldLines: toDiffLines(rawOld),
-    newLines: toDiffLines(rawNew),
-  };
-}
-
-/**
  * Giao diện thuần cho màn hình `A-07 · Nhật ký kiểm toán` (Quản trị viên).
  *
  * @param {object} props Props từ `AdminAuditLogsPage`.
  * @returns {import('react').JSX.Element} Nội dung chính bên trong `<main>` của `AdminLayout`.
  */
 export default function AdminAuditLogsView({
-  userName = 'Quản trị viên',
   draftFilters,
   hasActiveFilters = false,
   filterValidationError = '',
   items = [],
-  isLoading = false,
-  pageError = null,
+  isRefetching = false,
   selectedLog = null,
   onChangeDraftFilter,
   onApplyFilters,
   onResetFilters,
   onReload,
-  onGoHome,
-  onSwitchAccount,
   onOpenDetail,
   onCloseDetail,
 }) {
@@ -205,12 +94,6 @@ export default function AdminAuditLogsView({
       return undefined;
     }
 
-    /**
-     * Đóng hộp thoại chi tiết log khi người dùng nhấn phím Escape.
-     *
-     * @param {KeyboardEvent} event Sự kiện bàn phím.
-     * @returns {void}
-     */
     function handleKeyDown(event) {
       if (event.key === 'Escape') {
         onCloseDetail?.();
@@ -221,40 +104,8 @@ export default function AdminAuditLogsView({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedLog, onCloseDetail]);
 
-  if (isLoading) {
-    return (
-      <LoadingStateScreen
-        title="Nhật ký hệ thống"
-        description="Đang tải dữ liệu nhật ký hệ thống..."
-        columns={AUDIT_TABLE_COLUMNS}
-        rowsCount={5}
-        showKpis={false}
-      />
-    );
-  }
-
-  if (pageError?.kind === 'forbidden') {
-    return (
-      <ForbiddenScreen
-        userRole="Quản trị viên"
-        userName={userName}
-        targetArea="Nhật ký hệ thống"
-        onGoHome={onGoHome}
-        onSwitchAccount={onSwitchAccount}
-      />
-    );
-  }
-
-  if (pageError?.kind === 'network') {
-    return <NetworkErrorScreen onRetry={onReload} onGoHome={onGoHome} />;
-  }
-
-  const diffData = selectedLog ? extractAuditDiff(selectedLog) : { oldLines: [], newLines: [] };
-  const selectedActorName = selectedLog
-    ? selectedLog.actorName ||
-    selectedLog.actorUsername ||
-    (selectedLog.actorUserId != null ? `User #${selectedLog.actorUserId}` : 'Hệ thống')
-    : '';
+  const diffData = extractAuditDiff(selectedLog);
+  const selectedActor = getAuditActorDisplay(selectedLog);
   const selectedEntityId =
     selectedLog && selectedLog.entityId != null && selectedLog.entityId !== ''
       ? String(selectedLog.entityId)
@@ -262,7 +113,6 @@ export default function AdminAuditLogsView({
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Tiêu đề trang */}
       <div className="flex flex-col gap-1">
         <h1 className="font-headline text-headline-lg text-text-primary">Nhật ký hệ thống</h1>
         <p className="font-body text-body-md text-text-secondary">
@@ -284,7 +134,7 @@ export default function AdminAuditLogsView({
             <select
               value={draftFilters.action}
               onChange={(event) => onChangeDraftFilter?.('action', event.target.value)}
-              className="h-control-height px-3.5 rounded border border-border-strong bg-surface font-body text-body-md text-text-primary focus:border-2 focus:border-primary-navy focus:ring-0 outline-none transition-colors duration-state-change cursor-pointer"
+              className="h-control-height px-3.5 rounded border border-border-strong bg-surface font-body text-body-md text-text-primary truncate whitespace-nowrap overflow-hidden focus:border-2 focus:border-primary-navy focus:ring-0 outline-none transition-colors duration-state-change cursor-pointer"
             >
               {ACTION_FILTER_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -299,7 +149,7 @@ export default function AdminAuditLogsView({
             <select
               value={draftFilters.entityType}
               onChange={(event) => onChangeDraftFilter?.('entityType', event.target.value)}
-              className="h-control-height px-3.5 rounded border border-border-strong bg-surface font-body text-body-md text-text-primary focus:border-2 focus:border-primary-navy focus:ring-0 outline-none transition-colors duration-state-change cursor-pointer"
+              className="h-control-height px-3.5 rounded border border-border-strong bg-surface font-body text-body-md text-text-primary truncate whitespace-nowrap overflow-hidden focus:border-2 focus:border-primary-navy focus:ring-0 outline-none transition-colors duration-state-change cursor-pointer"
             >
               {ENTITY_TYPE_FILTER_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -315,7 +165,7 @@ export default function AdminAuditLogsView({
               type="date"
               value={draftFilters.from}
               onChange={(event) => onChangeDraftFilter?.('from', event.target.value)}
-              className="h-control-height px-3.5 rounded border border-border-strong bg-surface font-mono text-body-md text-text-primary focus:border-2 focus:border-primary-navy focus:ring-0 outline-none transition-colors duration-state-change"
+              className="h-control-height px-3.5 rounded border border-border-strong bg-surface font-body text-body-md tabular-nums text-text-primary focus:border-2 focus:border-primary-navy focus:ring-0 outline-none transition-colors duration-state-change"
             />
           </label>
 
@@ -325,7 +175,7 @@ export default function AdminAuditLogsView({
               type="date"
               value={draftFilters.to}
               onChange={(event) => onChangeDraftFilter?.('to', event.target.value)}
-              className="h-control-height px-3.5 rounded border border-border-strong bg-surface font-mono text-body-md text-text-primary focus:border-2 focus:border-primary-navy focus:ring-0 outline-none transition-colors duration-state-change"
+              className="h-control-height px-3.5 rounded border border-border-strong bg-surface font-body text-body-md tabular-nums text-text-primary focus:border-2 focus:border-primary-navy focus:ring-0 outline-none transition-colors duration-state-change"
             />
           </label>
 
@@ -341,13 +191,27 @@ export default function AdminAuditLogsView({
             )}
 
             <div className="flex items-center gap-3 flex-wrap ml-auto">
-              <button type="button" onClick={onReload} className={SECONDARY_BUTTON_CLASS}>
+              <button
+                type="button"
+                disabled={isRefetching}
+                onClick={onReload}
+                className={`${SECONDARY_BUTTON_CLASS} disabled:opacity-50`}
+              >
                 Tải lại
               </button>
-              <button type="button" onClick={onResetFilters} className={SECONDARY_BUTTON_CLASS}>
+              <button
+                type="button"
+                disabled={isRefetching}
+                onClick={onResetFilters}
+                className={`${SECONDARY_BUTTON_CLASS} disabled:opacity-50`}
+              >
                 Xóa lọc
               </button>
-              <button type="submit" className={PRIMARY_BUTTON_CLASS}>
+              <button
+                type="submit"
+                disabled={isRefetching}
+                className={`${PRIMARY_BUTTON_CLASS} disabled:opacity-50`}
+              >
                 Áp dụng lọc
               </button>
             </div>
@@ -356,104 +220,103 @@ export default function AdminAuditLogsView({
       </section>
 
       {/* Bảng dữ liệu nhật ký hoặc trạng thái trống */}
-      {items.length === 0 ? (
-        <EmptyStateScreen
-          title="Danh sách nhật ký hệ thống"
-          description="Không tìm thấy bản ghi nhật ký phù hợp với điều kiện hiện tại."
-          showFilters={false}
-          emptyTitle="Chưa có bản ghi nhật ký"
-          emptyDescription={
-            hasActiveFilters
-              ? 'Không có bản ghi nào khớp với bộ lọc đã chọn. Hãy thử xóa lọc để xem toàn bộ nhật ký.'
-              : 'Hệ thống chưa ghi nhận hoạt động kiểm toán nào.'
-          }
-          primaryActionLabel={hasActiveFilters ? 'Xóa lọc' : 'Tải lại'}
-          secondaryActionLabel="Tải lại"
-          onPrimaryAction={hasActiveFilters ? onResetFilters : onReload}
-          onReload={onReload}
-        />
-      ) : (
-        <section
-          aria-label="Bảng nhật ký hệ thống"
-          className="bg-surface border border-border rounded-md p-6 flex flex-col gap-5"
-        >
-          <div className="border border-border-strong rounded-md overflow-x-auto bg-surface">
-            <table className="w-full text-left border-collapse">
-              <thead className="bg-soft-blue border-b border-border-strong">
-                <tr>
-                  {AUDIT_TABLE_COLUMNS.map((col) => (
-                    <th
-                      key={col}
-                      scope="col"
-                      className="px-5 py-3.5 font-title text-title-md text-text-primary whitespace-nowrap"
-                    >
-                      {col}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {items.map((log) => {
-                  const actorPrimary =
-                    log.actorName ||
-                    log.actorUsername ||
-                    (log.actorUserId != null ? `User #${log.actorUserId}` : 'Hệ thống');
-                  const actorSub =
-                    log.actorName && log.actorUsername
-                      ? `@${log.actorUsername}`
-                      : log.actorRole || '';
+      <div
+        className={`transition-opacity duration-state-change ${isRefetching ? 'opacity-60 pointer-events-none' : ''
+          }`}
+      >
+        {items.length === 0 ? (
+          <EmptyStateScreen
+            title="Danh sách nhật ký hệ thống"
+            description="Không tìm thấy bản ghi nhật ký phù hợp với điều kiện hiện tại."
+            showFilters={false}
+            emptyTitle="Chưa có bản ghi nhật ký"
+            emptyDescription={
+              hasActiveFilters
+                ? 'Không có bản ghi nào khớp với bộ lọc đã chọn. Hãy thử xóa lọc để xem toàn bộ nhật ký.'
+                : 'Hệ thống chưa ghi nhận hoạt động kiểm toán nào.'
+            }
+            primaryActionLabel={hasActiveFilters ? 'Xóa lọc' : 'Tải lại'}
+            secondaryActionLabel="Tải lại"
+            onPrimaryAction={hasActiveFilters ? onResetFilters : onReload}
+            onReload={onReload}
+          />
+        ) : (
+          <section
+            aria-label="Bảng nhật ký hệ thống"
+            className="bg-surface border border-border rounded-md p-6 flex flex-col gap-5"
+          >
+            <div className="border border-border-strong rounded-md overflow-x-auto bg-surface">
+              <table className="w-full text-left border-collapse">
+                <thead className="bg-soft-blue border-b border-border-strong">
+                  <tr>
+                    {AUDIT_TABLE_COLUMNS.map((col, idx) => (
+                      <th
+                        key={col}
+                        scope="col"
+                        className={`${idx === 0 ? 'md:sticky md:left-0 md:z-10 bg-soft-blue ' : ''
+                          }px-5 py-3.5 font-title text-title-md text-text-primary whitespace-nowrap`}
+                      >
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {items.map((log) => {
+                    const actor = getAuditActorDisplay(log);
 
-                  return (
-                    <tr
-                      key={log.id}
-                      className="hover:bg-soft-blue/30 transition-colors duration-state-change"
-                    >
-                      <td className="px-5 py-3.5">
-                        <div className="flex flex-col">
-                          <span className="font-body text-body-strong text-text-primary">
-                            {actorPrimary}
-                          </span>
-                          {actorSub && (
-                            <span className="font-mono text-body-md text-text-secondary">
-                              {actorSub}
+                    return (
+                      <tr
+                        key={log.id}
+                        className="group hover:bg-soft-blue/30 transition-colors duration-state-change"
+                      >
+                        <td className="md:sticky md:left-0 md:z-10 bg-surface group-hover:bg-background px-5 py-3.5 whitespace-nowrap transition-colors duration-state-change">
+                          <div className="flex flex-col">
+                            <span className="font-body text-body-strong text-text-primary">
+                              {actor.primary}
                             </span>
-                          )}
-                        </div>
-                      </td>
+                            {actor.secondary && (
+                              <span className="font-body text-body-md text-text-secondary">
+                                {actor.secondary}
+                              </span>
+                            )}
+                          </div>
+                        </td>
 
-                      <td className="px-5 py-3.5 whitespace-nowrap font-mono text-body-md text-text-primary">
-                        {log.action}
-                      </td>
+                        <td className="px-5 py-3.5 whitespace-nowrap font-body text-body-md text-text-primary">
+                          {log.action}
+                        </td>
 
-                      <td className="px-5 py-3.5 whitespace-nowrap font-body text-body-md text-text-primary">
-                        {log.entityType || '—'}
-                      </td>
+                        <td className="px-5 py-3.5 whitespace-nowrap font-body text-body-md text-text-primary">
+                          {log.entityType || '—'}
+                        </td>
 
-                      <td className="px-5 py-3.5 whitespace-nowrap font-mono text-body-md tabular-nums text-text-primary">
-                        {log.entityId != null && log.entityId !== '' ? String(log.entityId) : '—'}
-                      </td>
+                        <td className="px-5 py-3.5 whitespace-nowrap font-body text-body-md tabular-nums text-text-primary">
+                          {log.entityId != null && log.entityId !== '' ? String(log.entityId) : '—'}
+                        </td>
 
-                      <td className="px-5 py-3.5 whitespace-nowrap font-mono text-body-md tabular-nums text-text-secondary">
-                        {formatAuditTimestamp(log.createdAt)}
-                      </td>
+                        <td className="px-5 py-3.5 whitespace-nowrap font-body text-body-md tabular-nums text-text-secondary">
+                          {formatUtcToVietnamDateTime(log.createdAt)}
+                        </td>
 
-                      <td className="px-5 py-3.5 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => onOpenDetail?.(log)}
-                          className="h-9 px-3.5 rounded bg-soft-blue text-text-primary border border-border-strong hover:bg-primary-blue/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-navy font-body text-body-strong transition-colors duration-state-change cursor-pointer"
-                        >
-                          Chi tiết
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+                        <td className="px-5 py-3.5 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => onOpenDetail?.(log)}
+                            className="h-9 px-3.5 rounded bg-soft-blue text-text-primary border border-border-strong hover:bg-primary-blue/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-navy font-body text-body-strong transition-colors duration-state-change cursor-pointer"
+                          >
+                            Chi tiết
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+      </div>
 
       {/* Modal Chi tiết nhật ký (A-07-DETAIL) */}
       {selectedLog && (
@@ -468,14 +331,11 @@ export default function AdminAuditLogsView({
             }
           }}
         >
-          <div className="bg-surface border border-border-strong rounded-md w-full max-w-2xl p-6 shadow-xl flex flex-col gap-5 max-h-[90vh] overflow-y-auto">
-            {/* Modal Header */}
+          <div className="bg-surface border border-border-strong rounded-md w-full max-w-2xl p-6 shadow-xl flex flex-col gap-5 max-h-[85vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-4 pb-3 border-b border-border">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-soft-blue text-on-soft-blue border border-border-strong flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                    history
-                  </span>
+                  <History className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div className="flex flex-col gap-0.5">
                   <h2
@@ -484,8 +344,8 @@ export default function AdminAuditLogsView({
                   >
                     Chi tiết nhật ký
                   </h2>
-                  <span className="font-mono text-body-md tabular-nums text-text-secondary">
-                    {`${selectedEntityId !== '—' ? selectedEntityId : `#${selectedLog.id}`} · ${formatAuditTimestamp(selectedLog.createdAt)}`}
+                  <span className="font-body text-body-md tabular-nums text-text-secondary">
+                    {`${selectedEntityId !== '—' ? selectedEntityId : `#${selectedLog.id}`} · ${formatUtcToVietnamDateTime(selectedLog.createdAt)}`}
                   </span>
                 </div>
               </div>
@@ -496,9 +356,7 @@ export default function AdminAuditLogsView({
                 aria-label="Đóng"
                 className="w-10 h-10 rounded flex items-center justify-center text-text-primary hover:bg-soft-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-navy cursor-pointer shrink-0"
               >
-                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                  close
-                </span>
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
@@ -509,12 +367,12 @@ export default function AdminAuditLogsView({
                   Người thực hiện
                 </span>
                 <span className="font-body text-body-strong text-text-primary">
-                  {selectedActorName}
+                  {selectedActor.primary}
                 </span>
               </div>
               <div className="flex flex-col gap-0.5">
                 <span className="font-label text-body-md text-text-secondary">Hành động</span>
-                <span className="font-mono text-body-md text-text-primary">
+                <span className="font-body text-body-md text-text-primary">
                   {selectedLog.action}
                 </span>
               </div>
@@ -526,7 +384,7 @@ export default function AdminAuditLogsView({
               </div>
               <div className="flex flex-col gap-0.5">
                 <span className="font-label text-body-md text-text-secondary">ID đối tượng</span>
-                <span className="font-mono text-body-md tabular-nums text-text-primary">
+                <span className="font-body text-body-md tabular-nums text-text-primary">
                   {selectedEntityId}
                 </span>
               </div>
@@ -543,7 +401,7 @@ export default function AdminAuditLogsView({
                     Trước thay đổi
                   </span>
                 </div>
-                <div className="bg-background border border-border rounded p-3.5 font-mono text-body-md text-text-secondary flex flex-col gap-1.5 min-h-[96px] break-words">
+                <div className="bg-background border border-border rounded p-3.5 font-body text-body-md text-text-secondary flex flex-col gap-1.5 min-h-[96px] break-words">
                   {diffData.oldLines.length > 0 ? (
                     diffData.oldLines.map((line, index) => <div key={index}>{line}</div>)
                   ) : (
@@ -561,7 +419,7 @@ export default function AdminAuditLogsView({
                     Sau thay đổi
                   </span>
                 </div>
-                <div className="bg-info-soft border border-info/30 rounded p-3.5 font-mono text-body-md text-on-info-soft flex flex-col gap-1.5 min-h-[96px] break-words">
+                <div className="bg-info-soft border border-info/30 rounded p-3.5 font-body text-body-md text-on-info-soft flex flex-col gap-1.5 min-h-[96px] break-words">
                   {diffData.newLines.length > 0 ? (
                     diffData.newLines.map((line, index) => <div key={index}>{line}</div>)
                   ) : (
@@ -571,7 +429,6 @@ export default function AdminAuditLogsView({
               </div>
             </div>
 
-            {/* Modal Footer */}
             <div className="flex items-center justify-end gap-3 pt-2 border-t border-border">
               <button
                 type="button"

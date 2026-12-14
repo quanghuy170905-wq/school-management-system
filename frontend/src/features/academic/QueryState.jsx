@@ -7,7 +7,12 @@ export default function QueryState(props) {
   const home = () =>
     navigate(user?.role === "PARENT" ? "/parent/students" : "/teacher/classes");
   async function switchAccount() {
-    if (!window.dispatchEvent(new Event('academic:before-logout', { cancelable: true }))) return;
+    if (
+      !window.dispatchEvent(
+        new Event("academic:before-logout", { cancelable: true }),
+      )
+    )
+      return;
     try {
       await logout();
       navigate("/login");

@@ -7,6 +7,7 @@ import {
 } from "../../components/status";
 export default function QueryStateView({
   loading,
+  isRefetching = false,
   error,
   retry,
   children,
@@ -23,7 +24,14 @@ export default function QueryStateView({
         showKpis={false}
       />
     );
-  if (!error) return children;
+  if (!error) return (
+    <div className="min-w-0" aria-busy={isRefetching}>
+      {isRefetching && <p role="status" className="text-body-md text-text-secondary">Đang cập nhật dữ liệu…</p>}
+      <fieldset disabled={isRefetching} className={`min-w-0 border-0 p-0 m-0 ${isRefetching ? "opacity-60 pointer-events-none" : ""}`}>
+        {children}
+      </fieldset>
+    </div>
+  );
   if (error.code === "FORBIDDEN" || error.status === 403)
     return (
       <ForbiddenScreen

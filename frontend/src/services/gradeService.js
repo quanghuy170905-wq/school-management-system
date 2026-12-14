@@ -36,8 +36,9 @@ export async function upsertGrade(
     { classId, subjectId, studentId, scoreType, term, schoolYear, score },
     { signal } = {}
 ) {
-    const data = await api.put('/api/grades', {
-        body: {
+    const data = await api.put(
+        '/grades',
+        {
             classId: String(classId),
             subjectId: String(subjectId),
             studentId: String(studentId),
@@ -46,8 +47,8 @@ export async function upsertGrade(
             schoolYear: String(schoolYear).trim(),
             score: Number(score),
         },
-        signal,
-    });
+        { signal }
+    );
 
     return {
         grade: data?.grade ?? null,
